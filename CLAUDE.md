@@ -97,16 +97,19 @@ dead, insert-only attempt log), repeat-safe sync runs, content-addressed evidenc
 (7-year floor; an existing object's lock is extended before it is recorded), leases renewed while a
 handler runs, nightly manifest export. 180/180 tests. See README "Integration base".
 Step 1.0 (Supabase/Render/AWS accounts) waits on the owner; S3 is tested at the request level until then.
-Pilot store (owner decision 2026-11-27): Rudd's. Runs Toast; DoorDash direct ordering is connected to
-its Toast (third-party delivery flows through it); its kitchen ships bulk product to Bert's (a
-location transfer, not a sale — intercompany only if they are separate entities).
+Store-neutral (owner decision 2026-12-24): the product is standalone and marketed to other restaurants.
+No customer or store is named in code, notes, fixtures or PR text; customer setup is tenant
+configuration. Cases every POS connector must handle: third-party delivery arriving through the POS,
+and bulk product shipped between locations (a location transfer, not a sale — intercompany only if
+they are separate entities).
 Step 1.2 done (2026-11-28): migration 0016 + `db/functions/55_agents.sql` + `modules/agents`.
 Registered agents (agent principal + service login), tool allow-lists (`authorize_tool`; DB re-check in
 propose_entry), per-agent policy (amount/account/location/source/vendor/confidence, deny by default),
 kill switch under a row lock, insert-only model/tool call logs (proposals must cite a logged call),
 corrections as labeled examples. Runs use `SimulatedModel` until an Anthropic API key exists.
 212/212 tests. See README "Agent runtime".
-Next: 1.3 (Toast daily sales and tips; depends on 1.1 + 1.2) — needs Toast API access for Rudd's.
+Next: 1.3 (POS daily sales and tips, Toast connector first; depends on 1.1 + 1.2) — built against
+recorded sample data until a customer grants Toast API access.
 
 ## Test conventions (step 5+)
 - Every app_role session needs claims: `actAs(db, principalId)` in tests; `withSession()` in app code.
