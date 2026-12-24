@@ -271,6 +271,8 @@ begin
                    'sha256', encode(d.sha256, 'hex'), 'received_at', d.received_at)), '[]')
                    from ledger.entry_evidence v join public.source_document d on d.id = v.source_document_id
                   where v.entry_id = e.id and (v_locs is null or app.document_in_scope(d.id))),
+    'evidence_hidden', (select count(*) from ledger.entry_evidence v
+                         where v.entry_id = e.id and v_locs is not null and not app.document_in_scope(v.source_document_id)),
     'hash', encode(e.hash, 'hex'), 'prev_hash', encode(e.prev_hash, 'hex'),
     'hash_ok', ledger.entry_hash(e) = e.hash,
     'link_ok', e.prev_hash = coalesce(v_prev, case when e.seq = 1 then ledger.genesis_hash(e.entity_id) end),

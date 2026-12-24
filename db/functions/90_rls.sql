@@ -106,7 +106,8 @@ create policy journal_line_read on ledger.journal_line for select to app_role
 
 drop policy if exists entry_evidence_read on ledger.entry_evidence;
 create policy entry_evidence_read on ledger.entry_evidence for select to app_role
-  using (tenant_id = (select app.current_tenant()));
+  using (tenant_id = (select app.current_tenant())
+         and ((select app.allowed_locations()) is null or app.document_in_scope(source_document_id)));
 
 drop policy if exists chain_manifest_read on ledger.chain_manifest;
 create policy chain_manifest_read on ledger.chain_manifest for select to app_role

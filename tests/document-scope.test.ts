@@ -45,6 +45,14 @@ async function propose(doc: string, loc: string): Promise<string> {
   return rows[0].id;
 }
 
+/** Reverses an entry: the controller requests, the owner approves. */
+async function reverse(entry: string) {
+  await actAs(db, f.user1);
+  const { rows } = await db.query('select ledger.request_reversal($1::jsonb) id', [JSON.stringify({ entry_id: entry })]);
+  await actAs(db, f.user2);
+  await db.query('select ledger.approve_draft($1)', [rows[0].id]);
+}
+
 /** Which of the two records of a document `who` can read. */
 async function seenBy(who: string, doc: string) {
   await actAs(db, who);
@@ -114,18 +122,50 @@ describe('source documents follow the stores of the entries that cite them', () 
     expect(await seenBy(f.clerk, doc)).toEqual(YES);
   });
 
-  it("the entry viewer leaves out documents outside the reader's stores", async () => {
+  it("the entry viewer leaves out documents outside the reader's stores and says how many", async () => {
     const mine = await upload();
     const shared = await upload();
     const e1 = await cite(mine, f.locA1);
     const e2 = await cite(shared, f.locA1, f.locA2);
     const evidence = async (who: string, entry: string) => {
       await actAs(db, who);
-      return (await db.query('select ledger.entry_detail($1) d', [entry])).rows[0].d.evidence.map((d: { id: string }) => d.id);
+      const d = (await db.query('select ledger.entry_detail($1) d', [entry])).rows[0].d;
+      return { shown: d.evidence.map((x: { id: string }) => x.id), hidden: d.evidence_hidden };
     };
-    expect(await evidence(f.clerk, e1.id)).toEqual([mine]);
-    expect(await evidence(f.clerk, e2.id)).toEqual([]);
-    expect(await evidence(f.user1, e2.id)).toEqual([shared]);
+    expect(await evidence(f.clerk, e1.id)).toEqual({ shown: [mine], hidden: 0 });
+    expect(await evidence(f.clerk, e2.id)).toEqual({ shown: [], hidden: 1 });
+    expect(await evidence(f.user1, e2.id)).toEqual({ shown: [shared], hidden: 0 });
+  });
+
+  it('after a wrong-store entry is reversed and posted to the right store, the document follows it', async () => {
+    const doc = await upload();
+    const wrong = await cite(doc, f.locA2);
+    await reverse(wrong.id);
+    expect(await seenBy(f.clerk, doc)).toEqual(NO); // only the reversed entry cites it: still the other store's
+    const right = await cite(doc, f.locA1);
+    expect(await seenBy(f.clerk, doc)).toEqual(YES);
+    await reverse(right.id);
+    await cite(doc, f.locA2);
+    expect(await seenBy(f.clerk, doc)).toEqual(NO);
+  });
+
+  it("reversing an entry doesn't take its document away from its own store", async () => {
+    const doc = await upload();
+    await reverse((await cite(doc, f.locA1)).id);
+    expect(await seenBy(f.clerk, doc)).toEqual(YES);
+  });
+
+  it("the citations themselves don't reveal another store's document ids", async () => {
+    const mine = await upload();
+    const other = await upload();
+    await cite(mine, f.locA1);
+    await cite(other, f.locA2);
+    const cited = async (who: string) => {
+      await actAs(db, who);
+      return count(db, 'select count(*) n from ledger.entry_evidence where source_document_id = any($1)', [[mine, other]]);
+    };
+    expect(await cited(f.clerk)).toBe(1);
+    expect(await cited(f.user1)).toBe(2);
   });
 
   it('a malformed evidence list in a pending draft does not break reading documents', async () => {

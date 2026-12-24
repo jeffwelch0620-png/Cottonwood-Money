@@ -62,7 +62,8 @@ export default function EntryViewer() {
               <tr key={d.id}><td>{d.doc_type}</td><td className="mono">{d.storage_uri}</td><td className="hash">{d.sha256}</td><td className="small">{new Date(d.received_at).toLocaleString()}</td></tr>
             ))}</tbody>
           </table>
-        ) : <Empty>No source documents (allowed only for manual and opening entries).</Empty>}
+        ) : e.evidence_hidden ? null : <Empty>No source documents (allowed only for manual and opening entries).</Empty>}
+        {e.evidence_hidden ? <p className="muted">{e.evidence_hidden} source document{e.evidence_hidden === 1 ? '' : 's'} not shown: outside your locations.</p> : null}
       </Card>
       {e.applications.length ? (
         <Card title="Payment applications">
