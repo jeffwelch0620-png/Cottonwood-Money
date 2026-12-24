@@ -46,6 +46,28 @@ language sql stable security definer set search_path = pg_catalog, public, pg_te
   select (app.current_member()).location_ids
 $$;
 
+-- Does everything that cites this source document sit inside the caller's locations? Counts posted
+-- entries and pending drafts; a rejected draft says nothing about where a document belongs.
+-- null = nothing cites it yet. Runs as the owner because RLS would hide the very lines (another
+-- store's) that make the answer false.
+create or replace function app.document_in_scope(p_doc uuid) returns boolean
+language sql stable security definer set search_path = pg_catalog, public, pg_temp as $$
+  with me as materialized (select app.current_tenant() tenant, app.allowed_locations() locs),
+  cited_at as (
+    select l.location_id
+      from me join ledger.entry_evidence v on v.source_document_id = p_doc and v.tenant_id = me.tenant
+      join ledger.journal_line l on l.entry_id = v.entry_id
+    union all
+    select (l->>'location_id')::uuid
+      from me join ledger.je_draft d on d.tenant_id = me.tenant and d.state = 'pending'
+      cross join lateral jsonb_array_elements(d.payload->'lines') l
+     where exists (select 1 from jsonb_array_elements_text(
+                     case when jsonb_typeof(d.payload->'evidence_ids') = 'array' then d.payload->'evidence_ids' else '[]' end) x
+                    -- drafts keep the id as typed; Postgres reads uuids in any case, with braces or no hyphens
+                    where translate(lower(x), '{}-', '') = replace(p_doc::text, '-', '')))
+  select bool_and(me.locs is null or c.location_id = any(me.locs)) from cited_at c cross join me
+$$;
+
 -- Sign-up: the signed-in (MFA) user creates a tenant and becomes its owner and first principal.
 create or replace function app.create_tenant(p_name text, p_display_name text default null) returns uuid
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
