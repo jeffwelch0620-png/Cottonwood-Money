@@ -79,10 +79,14 @@ begin
   end loop;
 end $$;
 
--- 6. source documents: everyone reads; anyone but a viewer uploads ------------------------
+-- 6. source documents: a member limited to some locations reads a document only when everything
+--    that cites it is in those locations, or, while nothing cites it, when they uploaded it.
+--    Anyone but a viewer uploads. ---------------------------------------------------------
 drop policy if exists source_document_read on public.source_document;
 create policy source_document_read on public.source_document for select to app_role
-  using (tenant_id = (select app.current_tenant()));
+  using (tenant_id = (select app.current_tenant())
+         and ((select app.allowed_locations()) is null
+              or coalesce(app.document_in_scope(id), uploaded_by = (select app.current_principal()), false)));
 drop policy if exists source_document_insert on public.source_document;
 create policy source_document_insert on public.source_document for insert to app_role
   with check (tenant_id = (select app.current_tenant())
@@ -102,7 +106,8 @@ create policy journal_line_read on ledger.journal_line for select to app_role
 
 drop policy if exists entry_evidence_read on ledger.entry_evidence;
 create policy entry_evidence_read on ledger.entry_evidence for select to app_role
-  using (tenant_id = (select app.current_tenant()));
+  using (tenant_id = (select app.current_tenant())
+         and ((select app.allowed_locations()) is null or app.document_in_scope(source_document_id)));
 
 drop policy if exists chain_manifest_read on ledger.chain_manifest;
 create policy chain_manifest_read on ledger.chain_manifest for select to app_role
@@ -128,9 +133,9 @@ drop policy if exists audit_event_read on audit.event;
 create policy audit_event_read on audit.event for select to app_role
   using (tenant_id = (select app.current_tenant()));
 
--- 8. Integration (Phase 1 step 1.1): members read their tenant's connectors, jobs, runs and
---    evidence records. connector_secret has no app_role grant and a deny-all policy: secrets
---    are readable only through integration.read_secret, which app_role cannot execute.
+-- 8. Integration (Phase 1 step 1.1): members read their tenant's connectors. connector_secret has
+--    no app_role grant and a deny-all policy: secrets are readable only through
+--    integration.read_secret, which app_role cannot execute.
 alter table integration.connector        enable row level security;
 alter table integration.connector_secret enable row level security;
 alter table integration.job              enable row level security;
@@ -138,15 +143,25 @@ alter table integration.job_attempt      enable row level security;
 alter table integration.sync_run         enable row level security;
 alter table integration.evidence_object  enable row level security;
 
+drop policy if exists connector_read on integration.connector;
+create policy connector_read on integration.connector for select to app_role
+  using (tenant_id = (select app.current_tenant()));
+-- Import records (scope, stats, error text) can describe any location, so only members who see
+-- every location read them.
 do $$
 declare t text;
 begin
-  foreach t in array array['connector','job','job_attempt','sync_run','evidence_object'] loop
+  foreach t in array array['job','job_attempt','sync_run'] loop
     execute format('drop policy if exists %1$s_read on integration.%1$I', t);
     execute format('create policy %1$s_read on integration.%1$I for select to app_role
-                      using (tenant_id = (select app.current_tenant()))', t);
+                      using (tenant_id = (select app.current_tenant()) and (select app.allowed_locations()) is null)', t);
   end loop;
 end $$;
+-- Where a file is stored: readable with its source document (the subquery runs under that policy).
+drop policy if exists evidence_object_read on integration.evidence_object;
+create policy evidence_object_read on integration.evidence_object for select to app_role
+  using (tenant_id = (select app.current_tenant())
+         and exists (select 1 from public.source_document d where d.id = evidence_object.source_document_id));
 drop policy if exists connector_secret_none on integration.connector_secret;
 create policy connector_secret_none on integration.connector_secret to app_role using (false) with check (false);
 

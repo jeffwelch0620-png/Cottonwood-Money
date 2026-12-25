@@ -38,6 +38,7 @@ grant execute on function app.current_tenant()            to app_role;
 grant execute on function app.current_principal()         to app_role;
 grant execute on function app.has_role(text[])            to app_role;
 grant execute on function app.allowed_locations()         to app_role;
+grant execute on function app.document_in_scope(uuid)      to app_role;
 grant execute on function app.create_tenant(text, text)   to app_role;
 
 -- Integration (Phase 1 step 1.1). app_role: tenant-side calls. worker_role: queue and secrets.

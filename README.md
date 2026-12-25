@@ -111,6 +111,14 @@ post_entry:  input.tenant_id ≠ session tenant          → TENANT_MISMATCH
 seal_period(period): sealer = session principal; must be a person with owner/controller role
 ```
 
+What a member limited to some locations (`membership.location_ids`) reads:
+
+| Records | Rule |
+|---|---|
+| Journal lines, reports, drafts | Lines in their locations; drafts only when every line is |
+| Source documents, their citations and storage records, entry viewer's evidence (it counts what it hides) | Only when everything that cites the document (posted entries, pending drafts) is in their locations. Reversed entries count only when nothing else cites it, so a correction moves the document to the right store. Not cited yet: only what they uploaded (`source_document.uploaded_by`, set from the session). Rule: `app.document_in_scope` |
+| Import records (jobs, attempts, sync runs) | None: their scope, stats and error text can describe any location. Revisit when connectors get a console page |
+
 ## Fiscal calendars and close (step 6)
 
 ```
